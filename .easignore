@@ -1,0 +1,26 @@
+# Exclude node_modules - EAS Build server installs these fresh
+node_modules/
+
+# Expo cache
+.expo/
+
+# Build outputs
+dist/
+web-build/
+android/
+ios/
+
+# Logs
+npm-debug.*
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# TypeScript cache
+*.tsbuildinfo
+
+# Local env
+.env.local
+.env.*.local
