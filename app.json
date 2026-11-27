@@ -1,0 +1,36 @@
+{
+  "expo": {
+    "name": "Polaris",
+    "slug": "polaris",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#000000",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.polaris.app"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#000000"
+      },
+      "package": "com.polaris.app"
+    },
+    "plugins": [
+      "expo-router"
+    ],
+    "scheme": "polaris",
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "a0dbfe64-1acd-4768-84a3-c55994199b12"
+      }
+    }
+  }
+}
