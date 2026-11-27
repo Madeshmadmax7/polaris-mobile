@@ -1,0 +1,7 @@
+{
+  "name": "polaris-usage",
+  "version": "1.0.0",
+  "description": "Local Expo module for Android UsageStatsManager tracking and Focus Shield app blocking",
+  "main": "src/index.ts",
+  "private": true
+}
