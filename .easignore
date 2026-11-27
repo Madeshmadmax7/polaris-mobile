@@ -4,11 +4,11 @@ node_modules/
 # Expo cache
 .expo/
 
-# Build outputs
-dist/
-web-build/
-android/
-ios/
+# Build outputs (root only - leading slash ensures modules/*/android is NOT ignored)
+/dist/
+/web-build/
+/android/
+/ios/
 
 # Logs
 npm-debug.*
