@@ -54,21 +54,21 @@ export const Typography = {
   fontOutfitExtraBold: 'Outfit_800ExtraBold',
 
   // Type scale
-  xs: 9,
-  sm: 11,
-  base: 13,
-  md: 14,
-  lg: 16,
+  xs: 10,
+  sm: 12,
+  base: 14,
+  md: 15,
+  lg: 17,
   xl: 20,
   xxl: 24,
   xxxl: 28,
   display: 36,
 
-  // Tracking
-  widest: 5,
-  wider: 3,
-  wide: 2,
-  normal: -0.5,
+  // Tracking (calibrated for mobile widths so micro text never overflows)
+  widest: 2.0,
+  wider: 1.2,
+  wide: 0.8,
+  normal: -0.3,
 };
 
 export const Spacing = {

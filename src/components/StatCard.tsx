@@ -14,26 +14,33 @@ interface Props {
 }
 
 export default function StatCard({ label, value, icon, badge }: Props) {
+  const valStr = String(value);
   return (
     <View style={styles.card}>
-      <View style={styles.top}>
-        {icon && <View style={styles.iconBox}>{icon}</View>}
-        {badge && (
-          <View style={styles.badge}>
-            <PolarisText style={styles.badgeText}>{badge}</PolarisText>
-          </View>
-        )}
-      </View>
-      <PolarisText variant="micro" dim style={styles.label}>
+      {(icon || badge) && (
+        <View style={styles.top}>
+          {icon ? <View style={styles.iconBox}>{icon}</View> : <View />}
+          {badge && (
+            <View style={styles.badge}>
+              <PolarisText style={styles.badgeText} numberOfLines={1}>
+                {badge}
+              </PolarisText>
+            </View>
+          )}
+        </View>
+      )}
+      <PolarisText variant="micro" dim style={styles.label} numberOfLines={2}>
         {label}
       </PolarisText>
       <PolarisText
         style={[
           styles.value,
-          String(value).length > 8 && { fontSize: 22 },
+          valStr.length > 7 && { fontSize: 20, lineHeight: 26 },
         ]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
       >
-        {String(value)}
+        {valStr}
       </PolarisText>
     </View>
   );
@@ -42,39 +49,41 @@ export default function StatCard({ label, value, icon, badge }: Props) {
 const styles = StyleSheet.create({
   card: {
     backgroundColor: Colors.bgCard,
-    borderRadius: Radius.xxl,
+    borderRadius: Radius.xl,
     borderWidth: 1,
     borderColor: Colors.border,
-    padding: Spacing.xxl,
+    padding: Spacing.lg,
     flex: 1,
-    minWidth: 140,
+    justifyContent: 'space-between',
     overflow: 'hidden',
     ...Shadow.card,
   },
   top: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: Spacing.lg,
+    alignItems: 'center',
+    marginBottom: Spacing.md,
+    gap: 6,
   },
   iconBox: {
-    padding: 10,
+    padding: 8,
     backgroundColor: Colors.white05,
-    borderRadius: Radius.md,
+    borderRadius: Radius.sm,
     borderWidth: 1,
     borderColor: Colors.border,
   },
   badge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
     backgroundColor: Colors.text,
     borderRadius: Radius.full,
   },
   badgeText: {
     fontSize: 8,
+    lineHeight: 11,
     fontFamily: 'Outfit_700Bold',
     color: Colors.bg,
-    letterSpacing: 2,
+    letterSpacing: 1,
     textTransform: 'uppercase',
   },
   label: {
@@ -82,8 +91,9 @@ const styles = StyleSheet.create({
   },
   value: {
     fontFamily: 'Outfit_300Light',
-    fontSize: 36,
+    fontSize: 28,
+    lineHeight: 34,
     color: Colors.text,
-    letterSpacing: -1,
+    letterSpacing: -0.5,
   },
 });
