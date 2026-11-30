@@ -19,7 +19,8 @@
       "package": "com.polaris.app"
     },
     "plugins": [
-      "expo-router"
+      "expo-router",
+      "./plugins/withCleartextTraffic"
     ],
     "scheme": "polaris",
     "extra": {
