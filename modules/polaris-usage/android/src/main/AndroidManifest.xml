@@ -6,7 +6,7 @@
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
 
-    <!-- Focus Shield full-screen overlay over distracting apps -->
+    <!-- Focus Shield full-screen overlay over non-allowlisted apps -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <!-- Foreground monitor service for Focus Shield -->
@@ -24,6 +24,10 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
     </queries>
 
     <application>
@@ -31,10 +35,16 @@
             android:name="expo.modules.polarisusage.PolarisFocusService"
             android:enabled="true"
             android:exported="false"
+            android:stopWithTask="false"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Focus timer distraction app blocking shield" />
         </service>
+
+        <receiver
+            android:name="expo.modules.polarisusage.PolarisShieldRestartReceiver"
+            android:enabled="true"
+            android:exported="false" />
     </application>
 </manifest>

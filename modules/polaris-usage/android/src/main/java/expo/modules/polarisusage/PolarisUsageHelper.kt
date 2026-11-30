@@ -10,9 +10,21 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Process
 import android.provider.Settings
+import android.telecom.TelecomManager
+import android.view.inputmethod.InputMethodManager
 
 internal object PolarisUsageHelper {
-  private val IGNORED_PACKAGES = setOf(
+  private const val PREFS_NAME = "polaris_focus_shield_prefs"
+  private const val KEY_ACTIVE = "shield_active"
+  private const val KEY_MODE = "shield_mode"
+  private const val KEY_PACKAGES = "shield_packages"
+  private const val KEY_START_MS = "shield_start_ms"
+  private const val KEY_END_MS = "shield_end_ms"
+  private const val KEY_DURATION_MIN = "shield_duration_min"
+  private const val KEY_PRESET_LABEL = "shield_preset_label"
+  private const val KEY_ATTEMPTS = "shield_attempts"
+
+  private val STATS_IGNORED_PACKAGES = setOf(
     "android",
     "com.android.systemui",
     "com.android.settings",
@@ -30,8 +42,102 @@ internal object PolarisUsageHelper {
     "com.huawei.android.launcher",
     "com.android.permissioncontroller",
     "com.google.android.permissioncontroller",
+    "com.android.packageinstaller",
     "com.google.android.packageinstaller"
   )
+
+  private val ALWAYS_SAFE_SYSTEM_PACKAGES = setOf(
+    "android",
+    "com.android.systemui",
+    "com.android.incallui",
+    "com.google.android.dialer",
+    "com.samsung.android.incallui",
+    "com.samsung.android.dialer",
+    "com.android.dialer",
+    "com.android.phone",
+    "com.android.server.telecom",
+    "com.miui.phone",
+    "com.oplus.dialer",
+    "com.android.permissioncontroller",
+    "com.google.android.permissioncontroller",
+    "com.android.packageinstaller",
+    "com.google.android.packageinstaller",
+    "com.android.systemui.recents"
+  )
+
+  // ── Persistent Shield State (survives task swipe & process restart) ──
+
+  data class ShieldState(
+    val active: Boolean,
+    val mode: String,
+    val packages: Set<String>,
+    val startTimeMs: Long,
+    val endTimeMs: Long,
+    val durationMinutes: Int,
+    val presetLabel: String,
+    val blockedAttempts: Int
+  )
+
+  fun saveShieldState(
+    context: Context,
+    active: Boolean,
+    mode: String,
+    packages: Set<String>,
+    startTimeMs: Long,
+    endTimeMs: Long,
+    durationMinutes: Int,
+    presetLabel: String,
+    blockedAttempts: Int
+  ) {
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    prefs.edit()
+      .putBoolean(KEY_ACTIVE, active)
+      .putString(KEY_MODE, mode)
+      .putStringSet(KEY_PACKAGES, HashSet(packages))
+      .putLong(KEY_START_MS, startTimeMs)
+      .putLong(KEY_END_MS, endTimeMs)
+      .putInt(KEY_DURATION_MIN, durationMinutes)
+      .putString(KEY_PRESET_LABEL, presetLabel)
+      .putInt(KEY_ATTEMPTS, blockedAttempts)
+      .commit()
+  }
+
+  fun updateBlockedAttempts(context: Context, attempts: Int) {
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    prefs.edit().putInt(KEY_ATTEMPTS, attempts).apply()
+  }
+
+  fun clearShieldState(context: Context) {
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    prefs.edit()
+      .putBoolean(KEY_ACTIVE, false)
+      .putLong(KEY_END_MS, 0L)
+      .commit()
+  }
+
+  fun loadShieldState(context: Context): ShieldState {
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    val active = prefs.getBoolean(KEY_ACTIVE, false)
+    val mode = prefs.getString(KEY_MODE, "allowlist") ?: "allowlist"
+    val packages = prefs.getStringSet(KEY_PACKAGES, emptySet())?.toSet() ?: emptySet()
+    val startMs = prefs.getLong(KEY_START_MS, 0L)
+    val endMs = prefs.getLong(KEY_END_MS, 0L)
+    val durationMin = prefs.getInt(KEY_DURATION_MIN, 25)
+    val presetLabel = prefs.getString(KEY_PRESET_LABEL, "${durationMin}m") ?: "${durationMin}m"
+    val attempts = prefs.getInt(KEY_ATTEMPTS, 0)
+    return ShieldState(
+      active = active,
+      mode = mode,
+      packages = packages,
+      startTimeMs = startMs,
+      endTimeMs = endMs,
+      durationMinutes = durationMin,
+      presetLabel = presetLabel,
+      blockedAttempts = attempts
+    )
+  }
+
+  // ── Permissions ──
 
   fun hasUsagePermission(context: Context): Boolean {
     val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
@@ -60,11 +166,67 @@ internal object PolarisUsageHelper {
     }
   }
 
-  fun isIgnoredPackage(context: Context, packageName: String): Boolean {
+  // ── Package Classification & Safety Checks ──
+
+  private fun getHomeLauncherPackages(context: Context): Set<String> {
+    return try {
+      val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+      @Suppress("DEPRECATION")
+      val list = context.packageManager.queryIntentActivities(intent, 0)
+      list.mapNotNull { it.activityInfo?.packageName }.toSet()
+    } catch (_: Exception) {
+      emptySet()
+    }
+  }
+
+  private fun getEnabledInputMethodPackages(context: Context): Set<String> {
+    return try {
+      val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+      imm?.enabledInputMethodList?.mapNotNull { it.packageName }?.toSet() ?: emptySet()
+    } catch (_: Exception) {
+      emptySet()
+    }
+  }
+
+  private fun getDefaultDialerPackage(context: Context): String? {
+    return try {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        val tm = context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
+        tm?.defaultDialerPackage
+      } else {
+        null
+      }
+    } catch (_: Exception) {
+      null
+    }
+  }
+
+  fun isInputMethodPackage(context: Context, packageName: String): Boolean {
+    if (packageName.contains("inputmethod") || packageName.contains("keyboard")) return true
+    return getEnabledInputMethodPackages(context).contains(packageName)
+  }
+
+  /**
+   * Packages that must NEVER be blocked by Focus Shield so the phone remains navigable
+   * (Polaris itself, system launcher, phone calls, keyboard, and SystemUI).
+   * Note: com.android.settings is intentionally NOT here so users cannot bypass Focus Mode.
+   */
+  fun isAlwaysSafeSystemPackage(context: Context, packageName: String): Boolean {
     if (packageName.isBlank()) return true
     if (packageName == context.packageName) return true
-    if (IGNORED_PACKAGES.contains(packageName)) return true
-    if (packageName.contains("inputmethod") || packageName.contains("keyboard")) return true
+    if (ALWAYS_SAFE_SYSTEM_PACKAGES.contains(packageName)) return true
+    if (isInputMethodPackage(context, packageName)) return true
+    if (getHomeLauncherPackages(context).contains(packageName)) return true
+    if (getDefaultDialerPackage(context) == packageName) return true
+    return false
+  }
+
+  fun isIgnoredForUsageStats(context: Context, packageName: String): Boolean {
+    if (packageName.isBlank()) return true
+    if (packageName == context.packageName) return true
+    if (STATS_IGNORED_PACKAGES.contains(packageName)) return true
+    if (isInputMethodPackage(context, packageName)) return true
+    if (getHomeLauncherPackages(context).contains(packageName)) return true
     return false
   }
 
@@ -110,13 +272,15 @@ internal object PolarisUsageHelper {
 
     @Suppress("DEPRECATION")
     val resolveInfos = pm.queryIntentActivities(mainIntent, 0)
+    val launchers = getHomeLauncherPackages(context)
     val seen = HashSet<String>()
     val result = ArrayList<Map<String, Any>>()
 
     for (ri in resolveInfos) {
       val pkg = ri.activityInfo?.packageName ?: continue
       if (!seen.add(pkg)) continue
-      if (isIgnoredPackage(context, pkg)) continue
+      if (pkg == context.packageName || launchers.contains(pkg)) continue
+      if (isInputMethodPackage(context, pkg)) continue
 
       val label = ri.loadLabel(pm)?.toString() ?: getAppDisplayName(pm, pkg)
       val androidCat = getAndroidCategory(pm, pkg)
@@ -172,7 +336,7 @@ internal object PolarisUsageHelper {
     fun closeActive(atMs: Long) {
       val pkg = activePkg ?: return
       val delta = (atMs - activeStartMs).coerceAtLeast(0L)
-      if (delta > 0L && !isIgnoredPackage(context, pkg)) {
+      if (delta > 0L && !isIgnoredForUsageStats(context, pkg)) {
         durationsMs[pkg] = (durationsMs[pkg] ?: 0L) + delta
       }
       activePkg = null
@@ -191,7 +355,7 @@ internal object PolarisUsageHelper {
         if (activePkg != pkg) {
           activePkg = pkg
           activeStartMs = ts
-          if (!isIgnoredPackage(context, pkg)) {
+          if (!isIgnoredForUsageStats(context, pkg)) {
             launchCounts[pkg] = (launchCounts[pkg] ?: 0) + 1
           }
         }
@@ -202,7 +366,6 @@ internal object PolarisUsageHelper {
       }
     }
 
-    // Clamp any app still in foreground at end of query window
     if (activePkg != null && endTimeMs > activeStartMs) {
       closeActive(minOf(endTimeMs, System.currentTimeMillis()))
     }
@@ -225,7 +388,7 @@ internal object PolarisUsageHelper {
     return list.sortedByDescending { it["totalSeconds"] as Int }
   }
 
-  fun detectCurrentForegroundApp(context: Context, lookbackMs: Long = 10_000L): String? {
+  fun detectCurrentForegroundApp(context: Context, lookbackMs: Long = 120_000L): String? {
     if (!hasUsagePermission(context)) return null
     val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
     val now = System.currentTimeMillis()
@@ -234,8 +397,12 @@ internal object PolarisUsageHelper {
     var latestPkg: String? = null
     while (events.hasNextEvent()) {
       events.getNextEvent(event)
+      val pkg = event.packageName ?: continue
       if (isForegroundEvent(event.eventType)) {
-        latestPkg = event.packageName
+        // Ignore transient IME/keyboard windows so typing inside WhatsApp/Teams doesn't flip detection
+        if (!isInputMethodPackage(context, pkg)) {
+          latestPkg = pkg
+        }
       }
     }
     return latestPkg

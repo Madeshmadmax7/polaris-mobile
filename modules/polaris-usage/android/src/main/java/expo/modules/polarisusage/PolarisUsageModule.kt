@@ -74,10 +74,16 @@ class PolarisUsageModule : Module() {
       )
     }
 
-    AsyncFunction("startFocusShield") { blockedPackages: List<String>, durationMinutes: Int, presetLabel: String ->
+    AsyncFunction("startFocusShield") { packages: List<String>, durationMinutes: Int, presetLabel: String, mode: String? ->
+      val resolvedMode = if (mode == PolarisFocusService.MODE_BLOCKLIST) {
+        PolarisFocusService.MODE_BLOCKLIST
+      } else {
+        PolarisFocusService.MODE_ALLOWLIST
+      }
       val intent = Intent(context, PolarisFocusService::class.java).apply {
         action = PolarisFocusService.ACTION_START
-        putStringArrayListExtra(PolarisFocusService.EXTRA_BLOCKED_PACKAGES, ArrayList(blockedPackages))
+        putStringArrayListExtra(PolarisFocusService.EXTRA_PACKAGES, ArrayList(packages))
+        putExtra(PolarisFocusService.EXTRA_MODE, resolvedMode)
         putExtra(PolarisFocusService.EXTRA_DURATION_MINUTES, durationMinutes)
         putExtra(PolarisFocusService.EXTRA_PRESET_LABEL, presetLabel)
       }
@@ -90,6 +96,7 @@ class PolarisUsageModule : Module() {
     }
 
     AsyncFunction("stopFocusShield") {
+      PolarisUsageHelper.clearShieldState(context)
       val intent = Intent(context, PolarisFocusService::class.java).apply {
         action = PolarisFocusService.ACTION_STOP
       }
@@ -98,15 +105,30 @@ class PolarisUsageModule : Module() {
     }
 
     AsyncFunction("getFocusShieldStatus") {
-      val remaining = if (PolarisFocusService.isRunning) {
-        ((PolarisFocusService.endTimeMs - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L).toInt()
-      } else 0
+      val saved = PolarisUsageHelper.loadShieldState(context)
+      val now = System.currentTimeMillis()
+      val endMs = if (PolarisFocusService.isRunning) PolarisFocusService.endTimeMs else saved.endTimeMs
+      val startMs = if (PolarisFocusService.isRunning) PolarisFocusService.startTimeMs else saved.startTimeMs
+      val isActive = (PolarisFocusService.isRunning || saved.active) && endMs > now
+      val remaining = if (isActive) ((endMs - now) / 1000L).coerceAtLeast(0L).toInt() else 0
+      val durMin = if (PolarisFocusService.isRunning) PolarisFocusService.durationMinutes else saved.durationMinutes
+      val label = if (PolarisFocusService.isRunning) PolarisFocusService.presetLabel else saved.presetLabel
+      val mode = if (PolarisFocusService.isRunning) PolarisFocusService.shieldMode else saved.mode
+      val pkgs = if (PolarisFocusService.isRunning) PolarisFocusService.guardPackages.toList() else saved.packages.toList()
+      val attempts = if (PolarisFocusService.isRunning) PolarisFocusService.blockedAttempts else saved.blockedAttempts
+
       mapOf(
-        "active" to PolarisFocusService.isRunning,
+        "active" to isActive,
         "remainingSeconds" to remaining,
-        "blockedCount" to PolarisFocusService.blockedPackages.size,
-        "blockedPackages" to PolarisFocusService.blockedPackages.toList(),
-        "blockedAttempts" to PolarisFocusService.blockedAttempts
+        "totalSeconds" to (durMin * 60),
+        "startTimeMs" to startMs.toDouble(),
+        "endTimeMs" to endMs.toDouble(),
+        "presetLabel" to label,
+        "mode" to mode,
+        "allowedPackages" to (if (mode == PolarisFocusService.MODE_ALLOWLIST) pkgs else emptyList()),
+        "blockedPackages" to (if (mode == PolarisFocusService.MODE_BLOCKLIST) pkgs else emptyList()),
+        "blockedCount" to pkgs.size,
+        "blockedAttempts" to attempts
       )
     }
   }

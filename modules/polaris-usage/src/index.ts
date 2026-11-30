@@ -14,11 +14,19 @@ export interface AppUsageSummary {
   launchCount: number;
 }
 
+export type FocusShieldMode = 'allowlist' | 'blocklist';
+
 export interface FocusShieldStatus {
   active: boolean;
   remainingSeconds: number;
-  blockedCount: number;
+  totalSeconds: number;
+  startTimeMs: number;
+  endTimeMs: number;
+  presetLabel: string;
+  mode: FocusShieldMode;
+  allowedPackages: string[];
   blockedPackages: string[];
+  blockedCount: number;
   blockedAttempts: number;
 }
 
@@ -30,7 +38,12 @@ interface PolarisUsageNativeModule {
   getInstalledApps(): Promise<InstalledAppInfo[]>;
   getUsageEventsSummary(startTimeMs: number, endTimeMs: number): Promise<AppUsageSummary[]>;
   getForegroundApp(): Promise<InstalledAppInfo | null>;
-  startFocusShield(blockedPackages: string[], durationMinutes: number, presetLabel: string): Promise<boolean>;
+  startFocusShield(
+    packages: string[],
+    durationMinutes: number,
+    presetLabel: string,
+    mode?: FocusShieldMode
+  ): Promise<boolean>;
   stopFocusShield(): Promise<boolean>;
   getFocusShieldStatus(): Promise<FocusShieldStatus>;
 }
