@@ -1,5 +1,5 @@
 /**
- * LoginScreen — matches the web LoginPage.jsx minimal style.
+ * LoginScreen — matches the web LoginPage.jsx minimal style with Lucide vector icons.
  */
 import React, { useState } from 'react';
 import {
@@ -14,7 +14,8 @@ import {
   ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors, Radius, Spacing, Typography } from '../../theme';
+import { Compass, ArrowRight } from 'lucide-react-native';
+import { Colors, Radius } from '../../theme';
 import PolarisText from '../../components/PolarisText';
 import { useAuth } from '../../context/AuthContext';
 import { API_BASE } from '../../api';
@@ -68,10 +69,10 @@ export default function LoginScreen() {
           {/* Logo */}
           <View style={styles.logoArea}>
             <View style={styles.logoBox}>
-              <PolarisText style={styles.logoMark}>⬟</PolarisText>
+              <Compass size={28} color={Colors.text} strokeWidth={1.7} />
             </View>
             <PolarisText style={styles.logoName}>POLARIS</PolarisText>
-            <PolarisText variant="micro" dim tracking="widest" style={{ marginTop: 4 }}>
+            <PolarisText variant="micro" dim tracking="widest" style={{ marginTop: 6 }}>
               Life Operating System
             </PolarisText>
           </View>
@@ -88,7 +89,7 @@ export default function LoginScreen() {
                 >
                   <PolarisText
                     variant="micro"
-                    style={{ color: mode === m ? Colors.bg : Colors.textFaint, letterSpacing: 1 }}
+                    style={{ color: mode === m ? Colors.bg : Colors.textDim, letterSpacing: 1 }}
                   >
                     {m === 'login' ? 'Sign In' : 'Register'}
                   </PolarisText>
@@ -155,15 +156,18 @@ export default function LoginScreen() {
               {loading ? (
                 <ActivityIndicator color={Colors.bg} />
               ) : (
-                <PolarisText style={styles.submitText}>
-                  {mode === 'login' ? 'Sign In →' : 'Create Account →'}
-                </PolarisText>
+                <View style={styles.submitInner}>
+                  <PolarisText style={styles.submitText}>
+                    {mode === 'login' ? 'Sign In' : 'Create Account'}
+                  </PolarisText>
+                  <ArrowRight size={15} color={Colors.bg} strokeWidth={2.2} />
+                </View>
               )}
             </TouchableOpacity>
           </View>
 
           <PolarisText variant="micro" faint style={styles.footer}>
-            Polaris — Study OS · v1.0
+            Polaris — Study OS · v1.1
           </PolarisText>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -178,34 +182,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 24,
-    paddingVertical: 48,
+    paddingVertical: 40,
   },
-
-  // Logo
-  logoArea: { alignItems: 'center', marginBottom: 40 },
+  logoArea: { alignItems: 'center', marginBottom: 32 },
   logoBox: {
-    width: 56,
-    height: 56,
-    borderRadius: 16,
+    width: 58,
+    height: 58,
+    borderRadius: 18,
     backgroundColor: Colors.bgCard,
     borderWidth: 1,
     borderColor: Colors.border,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 12,
-  },
-  logoMark: {
-    fontSize: 28,
-    color: Colors.text,
+    marginBottom: 14,
   },
   logoName: {
     fontFamily: 'Outfit_800ExtraBold',
     fontSize: 22,
+    lineHeight: 28,
     color: Colors.text,
-    letterSpacing: 6,
+    letterSpacing: 5,
   },
-
-  // Card
   card: {
     width: '100%',
     maxWidth: 380,
@@ -213,11 +210,9 @@ const styles = StyleSheet.create({
     borderRadius: Radius.xxl,
     borderWidth: 1,
     borderColor: Colors.border,
-    padding: 28,
+    padding: 24,
     gap: 20,
   },
-
-  // Mode toggle
   modeToggle: {
     flexDirection: 'row',
     backgroundColor: Colors.white05,
@@ -233,8 +228,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   modeBtnActive: { backgroundColor: Colors.text },
-
-  // Fields
   fields: { gap: 14 },
   fieldGroup: { gap: 6 },
   fieldLabel: { paddingLeft: 2 },
@@ -249,21 +242,26 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: Colors.text,
   },
-
-  // Submit
   submitBtn: {
     backgroundColor: Colors.text,
     borderRadius: Radius.md,
-    paddingVertical: 14,
+    paddingVertical: 15,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  submitInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   submitText: {
     fontFamily: 'Outfit_700Bold',
-    fontSize: 13,
+    fontSize: 12,
     color: Colors.bg,
-    letterSpacing: 1,
+    letterSpacing: 1.4,
+    textTransform: 'uppercase',
   },
-
-  footer: { marginTop: 32 },
+  footer: {
+    marginTop: 28,
+  },
 });

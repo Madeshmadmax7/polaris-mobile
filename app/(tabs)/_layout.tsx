@@ -1,31 +1,35 @@
 /**
- * Tab navigator — bottom nav with 3 tabs:
- *   Focus | Activity | Analytics
- * Polaris monochrome style: black bg, white active, zinc inactive.
+ * Tab navigator — bottom nav with 4 tabs:
+ *   Focus | Activity | Analytics | Profile
+ * Uses lucide-react-native vector icons and safe-area bottom insets so tabs never overlap nav bar.
  */
 import { Tabs, Redirect } from 'expo-router';
 import { useEffect } from 'react';
 import { View, Text, StyleSheet, ActivityIndicator, AppState } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Timer, Activity, Flame, User } from 'lucide-react-native';
 import { Colors } from '../../src/theme';
 import { useAuth } from '../../src/context/AuthContext';
 import { syncMobileUsage } from '../../src/services/usageTracker';
 
 function TabIcon({
   label,
-  emoji,
+  Icon,
   focused,
 }: {
   label: string;
-  emoji: string;
+  Icon: typeof Timer;
   focused: boolean;
 }) {
+  const color = focused ? Colors.text : Colors.textDim;
   return (
-    <View style={[tabStyles.iconWrap, focused && tabStyles.iconWrapActive]}>
-      <Text style={tabStyles.emoji}>{emoji}</Text>
+    <View style={tabStyles.iconWrap}>
+      <Icon size={20} color={color} strokeWidth={focused ? 2.2 : 1.7} />
       <Text
+        numberOfLines={1}
         style={[
           tabStyles.label,
-          { color: focused ? Colors.text : Colors.textFaint },
+          { color },
         ]}
       >
         {label}
@@ -38,24 +42,26 @@ const tabStyles = StyleSheet.create({
   iconWrap: {
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
-    paddingTop: 4,
+    gap: 4,
+    minWidth: 68,
+    paddingTop: 2,
   },
-  iconWrapActive: {},
-  emoji: { fontSize: 20 },
   label: {
     fontFamily: 'Outfit_700Bold',
-    fontSize: 8,
-    letterSpacing: 1.5,
+    fontSize: 9,
+    lineHeight: 11,
+    letterSpacing: 0.8,
     textTransform: 'uppercase',
   },
 });
 
 export default function TabLayout() {
   const { user, loading } = useAuth();
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     if (!user) return;
+    // syncMobileUsage internally checks if user explicitly turned tracking ON
     syncMobileUsage().catch(() => {});
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') syncMobileUsage().catch(() => {});
@@ -73,6 +79,8 @@ export default function TabLayout() {
 
   if (!user) return <Redirect href="/auth/login" />;
 
+  const bottomPadding = Math.max(insets.bottom, 10);
+
   return (
     <Tabs
       screenOptions={{
@@ -81,13 +89,13 @@ export default function TabLayout() {
           backgroundColor: Colors.bgAlt,
           borderTopColor: Colors.border,
           borderTopWidth: 1,
-          height: 72,
-          paddingBottom: 8,
-          paddingTop: 4,
+          height: 56 + bottomPadding,
+          paddingBottom: bottomPadding,
+          paddingTop: 8,
         },
         tabBarShowLabel: false,
         tabBarActiveTintColor: Colors.text,
-        tabBarInactiveTintColor: Colors.textFaint,
+        tabBarInactiveTintColor: Colors.textDim,
       }}
     >
       <Tabs.Screen
@@ -95,7 +103,7 @@ export default function TabLayout() {
         options={{
           title: 'Focus',
           tabBarIcon: ({ focused }) => (
-            <TabIcon label="Focus" emoji="⏱" focused={focused} />
+            <TabIcon label="Focus" Icon={Timer} focused={focused} />
           ),
         }}
       />
@@ -104,7 +112,7 @@ export default function TabLayout() {
         options={{
           title: 'Activity',
           tabBarIcon: ({ focused }) => (
-            <TabIcon label="Activity" emoji="📊" focused={focused} />
+            <TabIcon label="Activity" Icon={Activity} focused={focused} />
           ),
         }}
       />
@@ -113,7 +121,7 @@ export default function TabLayout() {
         options={{
           title: 'Analytics',
           tabBarIcon: ({ focused }) => (
-            <TabIcon label="Analytics" emoji="🔥" focused={focused} />
+            <TabIcon label="Analytics" Icon={Flame} focused={focused} />
           ),
         }}
       />
@@ -122,7 +130,7 @@ export default function TabLayout() {
         options={{
           title: 'Profile',
           tabBarIcon: ({ focused }) => (
-            <TabIcon label="Profile" emoji="👤" focused={focused} />
+            <TabIcon label="Profile" Icon={User} focused={focused} />
           ),
         }}
       />
