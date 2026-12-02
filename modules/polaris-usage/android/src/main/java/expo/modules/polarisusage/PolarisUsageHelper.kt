@@ -12,6 +12,16 @@ import android.os.Process
 import android.provider.Settings
 import android.telecom.TelecomManager
 import android.view.inputmethod.InputMethodManager
+import java.net.HttpURLConnection
+import java.net.Inet4Address
+import java.net.InetSocketAddress
+import java.net.NetworkInterface
+import java.net.Socket
+import java.net.URL
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 internal object PolarisUsageHelper {
   private const val PREFS_NAME = "polaris_focus_shield_prefs"
@@ -406,5 +416,121 @@ internal object PolarisUsageHelper {
       }
     }
     return latestPkg
+  }
+
+  /**
+   * Scans USB/emulator loopback and active local Wi-Fi / Hotspot /24 subnets
+   * for a reachable LifeOS FastAPI backend on [port], returning its /api URL.
+   */
+  fun discoverBackendServer(port: Int = 8000): String? {
+    // 1. Fast path: USB adb reverse (127.0.0.1) & Android Emulator host (10.0.2.2)
+    for (directHost in listOf("127.0.0.1", "10.0.2.2")) {
+      if (isLifeOsBackendAt(directHost, port, connectTimeoutMs = 150)) {
+        return "http://$directHost:$port/api"
+      }
+    }
+
+    // 2. Collect local LAN / Hotspot IPv4 /24 prefixes (skip cellular & VPN interfaces)
+    val prefixes = collectLanSubnetPrefixes()
+    if (prefixes.isEmpty()) return null
+
+    val candidateIps = ArrayList<String>()
+    val seen = HashSet<String>()
+    for ((prefix, selfIp) in prefixes) {
+      for (lastOctet in 1..254) {
+        val ip = "$prefix$lastOctet"
+        if (ip != selfIp && seen.add(ip)) {
+          candidateIps.add(ip)
+        }
+      }
+    }
+    if (candidateIps.isEmpty()) return null
+
+    val foundUrl = AtomicReference<String?>(null)
+    val pool = Executors.newFixedThreadPool(48)
+    val latch = CountDownLatch(candidateIps.size)
+    try {
+      for (ip in candidateIps) {
+        pool.execute {
+          try {
+            if (foundUrl.get() == null && isLifeOsBackendAt(ip, port, connectTimeoutMs = 200)) {
+              foundUrl.compareAndSet(null, "http://$ip:$port/api")
+            }
+          } finally {
+            latch.countDown()
+          }
+        }
+      }
+      latch.await(4500, TimeUnit.MILLISECONDS)
+    } catch (_: Exception) {
+    } finally {
+      pool.shutdownNow()
+    }
+    return foundUrl.get()
+  }
+
+  private fun collectLanSubnetPrefixes(): List<Pair<String, String>> {
+    val result = ArrayList<Pair<String, String>>()
+    val prioritized = ArrayList<Pair<String, String>>()
+    val others = ArrayList<Pair<String, String>>()
+    val ignoredPrefixes = listOf("rmnet", "ccmni", "pdp", "tun", "ppp", "dummy", "lo")
+    val preferredPrefixes = listOf("wlan", "ap", "swlan", "softap", "rndis", "eth", "en")
+
+    try {
+      val interfaces = NetworkInterface.getNetworkInterfaces() ?: return emptyList()
+      while (interfaces.hasMoreElements()) {
+        val nif = interfaces.nextElement()
+        val name = (nif.name ?: "").lowercase()
+        if (!nif.isUp || nif.isLoopback) continue
+        if (ignoredPrefixes.any { name.startsWith(it) }) continue
+
+        val addrs = nif.inetAddresses
+        while (addrs.hasMoreElements()) {
+          val addr = addrs.nextElement()
+          if (addr !is Inet4Address || addr.isLoopbackAddress || addr.isLinkLocalAddress) continue
+          val ip = addr.hostAddress ?: continue
+          val parts = ip.split(".")
+          if (parts.size != 4) continue
+          val prefix = "${parts[0]}.${parts[1]}.${parts[2]}."
+          val entry = prefix to ip
+          if (preferredPrefixes.any { name.startsWith(it) }) {
+            prioritized.add(entry)
+          } else {
+            others.add(entry)
+          }
+        }
+      }
+    } catch (_: Exception) {
+    }
+
+    result.addAll(prioritized)
+    result.addAll(others)
+    return result.distinctBy { it.first }.take(2)
+  }
+
+  private fun isLifeOsBackendAt(host: String, port: Int, connectTimeoutMs: Int): Boolean {
+    try {
+      Socket().use { socket ->
+        socket.connect(InetSocketAddress(host, port), connectTimeoutMs)
+      }
+    } catch (_: Exception) {
+      return false
+    }
+
+    var conn: HttpURLConnection? = null
+    return try {
+      conn = (URL("http://$host:$port/health").openConnection() as HttpURLConnection).apply {
+        requestMethod = "GET"
+        connectTimeout = 800
+        readTimeout = 800
+      }
+      if (conn.responseCode != 200) return false
+      val body = conn.inputStream.bufferedReader().use { it.readText() }
+      body.contains("healthy") || body.contains("LifeOS")
+    } catch (_: Exception) {
+      false
+    } finally {
+      conn?.disconnect()
+    }
   }
 }

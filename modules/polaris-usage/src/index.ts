@@ -36,6 +36,7 @@ interface PolarisUsageNativeModule {
   hasOverlayPermission(): Promise<boolean>;
   requestOverlayPermission(): Promise<boolean>;
   getInstalledApps(): Promise<InstalledAppInfo[]>;
+  discoverBackendServer?(port?: number): Promise<string | null>;
   getUsageEventsSummary(startTimeMs: number, endTimeMs: number): Promise<AppUsageSummary[]>;
   getForegroundApp(): Promise<InstalledAppInfo | null>;
   startFocusShield(

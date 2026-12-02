@@ -56,6 +56,10 @@ class PolarisUsageModule : Module() {
       PolarisUsageHelper.getInstalledLaunchableApps(context)
     }
 
+    AsyncFunction("discoverBackendServer") { port: Int? ->
+      PolarisUsageHelper.discoverBackendServer(port ?: 8000)
+    }
+
     AsyncFunction("getUsageEventsSummary") { startTimeMs: Double, endTimeMs: Double ->
       PolarisUsageHelper.queryUsageSummary(
         context,
