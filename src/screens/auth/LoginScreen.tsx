@@ -1,7 +1,7 @@
 /**
  * LoginScreen — matches the web LoginPage.jsx minimal style with Lucide vector icons.
  */
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   StyleSheet,
@@ -14,22 +14,36 @@ import {
   ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Compass, ArrowRight } from 'lucide-react-native';
+import { Compass, ArrowRight, Server, SlidersHorizontal } from 'lucide-react-native';
 import { Colors, Radius } from '../../theme';
 import PolarisText from '../../components/PolarisText';
+import ServerConfigModal from '../../components/ServerConfigModal';
 import { useAuth } from '../../context/AuthContext';
-import { API_BASE } from '../../api';
+import { getCurrentApiBase, subscribeApiBase } from '../../api';
 import { router } from 'expo-router';
 
 type Mode = 'login' | 'register';
 
 export default function LoginScreen() {
-  const { login, register } = useAuth();
+  const { login, register, retrySession } = useAuth();
   const [mode, setMode] = useState<Mode>('login');
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [serverUrl, setServerUrl] = useState(() => getCurrentApiBase().url);
+  const [serverModalVisible, setServerModalVisible] = useState(false);
+
+  useEffect(() => {
+    return subscribeApiBase((url) => setServerUrl(url));
+  }, []);
+
+  const handleServerSaved = async () => {
+    const restored = await retrySession();
+    if (restored) {
+      router.replace('/(tabs)');
+    }
+  };
 
   const submit = async () => {
     if (!email || !password) return;
@@ -45,12 +59,18 @@ export default function LoginScreen() {
     } catch (e: any) {
       const detail = e?.response?.data?.detail;
       const isNetworkError = !e?.response;
-      Alert.alert(
-        isNetworkError ? 'Cannot Connect to Server' : 'Authentication Failed',
-        isNetworkError
-          ? `Could not reach ${API_BASE}.\nMake sure backend is running with --host 0.0.0.0 and your phone is on the same Wi-Fi.`
-          : detail || 'Please check your credentials.'
-      );
+      if (isNetworkError) {
+        Alert.alert(
+          'Cannot Connect to Server',
+          `Could not reach ${serverUrl}.\nMake sure backend is running with --host 0.0.0.0 and Wi-Fi is set to Private.`,
+          [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Configure Server', onPress: () => setServerModalVisible(true) },
+          ]
+        );
+      } else {
+        Alert.alert('Authentication Failed', detail || 'Please check your credentials.');
+      }
     } finally {
       setLoading(false);
     }
@@ -166,11 +186,40 @@ export default function LoginScreen() {
             </TouchableOpacity>
           </View>
 
+          {/* Server Config Trigger (zero rebuild IP/URL switching) */}
+          <TouchableOpacity
+            style={styles.serverPill}
+            onPress={() => setServerModalVisible(true)}
+            activeOpacity={0.75}
+          >
+            <Server size={13} color={Colors.textDim} />
+            <PolarisText
+              variant="micro"
+              dim
+              numberOfLines={1}
+              style={styles.serverUrlText}
+            >
+              {serverUrl.replace(/^https?:\/\//, '')}
+            </PolarisText>
+            <View style={styles.serverEditBadge}>
+              <SlidersHorizontal size={11} color={Colors.text} />
+              <PolarisText variant="micro" style={{ fontSize: 9, letterSpacing: 0.6 }}>
+                Server
+              </PolarisText>
+            </View>
+          </TouchableOpacity>
+
           <PolarisText variant="micro" faint style={styles.footer}>
             Polaris — Study OS · v1.1
           </PolarisText>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <ServerConfigModal
+        visible={serverModalVisible}
+        onClose={() => setServerModalVisible(false)}
+        onSaved={handleServerSaved}
+      />
     </SafeAreaView>
   );
 }
@@ -261,7 +310,35 @@ const styles = StyleSheet.create({
     letterSpacing: 1.4,
     textTransform: 'uppercase',
   },
+  serverPill: {
+    width: '100%',
+    maxWidth: 380,
+    marginTop: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.bgCard,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  serverUrlText: {
+    flex: 1,
+    textTransform: 'none',
+    letterSpacing: 0,
+  },
+  serverEditBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: Radius.full,
+    backgroundColor: Colors.white10,
+  },
   footer: {
-    marginTop: 28,
+    marginTop: 22,
   },
 });

@@ -1,7 +1,7 @@
 /**
  * Profile screen — user info, phone tracking toggle, permissions status, & logout.
  */
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import {
   View,
   StyleSheet,
@@ -11,12 +11,13 @@ import {
   Switch,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Power, Server, ShieldCheck, LogOut } from 'lucide-react-native';
+import { Power, Server, ShieldCheck, LogOut, SlidersHorizontal } from 'lucide-react-native';
 import { Colors, Radius } from '../../src/theme';
 import PolarisText from '../../src/components/PolarisText';
 import PolarisCard from '../../src/components/PolarisCard';
+import ServerConfigModal from '../../src/components/ServerConfigModal';
 import { useAuth } from '../../src/context/AuthContext';
-import { API_BASE } from '../../src/api';
+import { getCurrentApiBase, subscribeApiBase } from '../../src/api';
 import { router, useFocusEffect } from 'expo-router';
 import {
   disableMobileTracking,
@@ -29,6 +30,12 @@ export default function ProfileScreen() {
   const { user, logout } = useAuth();
   const [trackingOn, setTrackingOn] = useState(false);
   const [toggling, setToggling] = useState(false);
+  const [serverUrl, setServerUrl] = useState(() => getCurrentApiBase().url);
+  const [serverModalVisible, setServerModalVisible] = useState(false);
+
+  useEffect(() => {
+    return subscribeApiBase((url) => setServerUrl(url));
+  }, []);
 
   const loadState = useCallback(async () => {
     const st = await getTrackingState();
@@ -172,12 +179,23 @@ export default function ProfileScreen() {
 
         {/* Server Card */}
         <PolarisCard variant="ghost" padding={16} style={styles.card}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-            <Server size={14} color={Colors.textDim} />
-            <PolarisText variant="micro" dim>Backend Endpoint</PolarisText>
+          <View style={styles.serverHeaderRow}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Server size={14} color={Colors.textDim} />
+              <PolarisText variant="micro" dim>Backend Endpoint</PolarisText>
+            </View>
+            <TouchableOpacity
+              style={styles.editServerBtn}
+              onPress={() => setServerModalVisible(true)}
+            >
+              <SlidersHorizontal size={12} color={Colors.text} />
+              <PolarisText variant="micro" style={{ fontSize: 9, letterSpacing: 0.6 }}>
+                Change
+              </PolarisText>
+            </TouchableOpacity>
           </View>
           <PolarisText variant="caption" muted numberOfLines={1}>
-            {API_BASE}
+            {serverUrl}
           </PolarisText>
         </PolarisCard>
 
@@ -187,6 +205,11 @@ export default function ProfileScreen() {
           <PolarisText style={styles.logoutText}>Sign Out</PolarisText>
         </TouchableOpacity>
       </ScrollView>
+
+      <ServerConfigModal
+        visible={serverModalVisible}
+        onClose={() => setServerModalVisible(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -275,6 +298,23 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.bgCard,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  serverHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  editServerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: Radius.full,
+    backgroundColor: Colors.white10,
+    borderWidth: 1,
+    borderColor: Colors.border,
   },
   logoutText: {
     fontFamily: 'Outfit_700Bold',
